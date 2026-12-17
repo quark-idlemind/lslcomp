@@ -111,3 +111,24 @@ Compile(input, className string) (string, error) to lslcomp.go.
 className defaults to "script" (producing class "LSL_script") when empty.
 Added 5 new Go tests: clean compile, error propagation, custom class name,
 default class name, syntax error.  All 8 Go tests pass.
+
+## Task 16 - Warnings must not fail a compile; lslcomp command
+DONE - Compile() and Parse() treated a warning-only script (e.g. dead code
+after return) as a failure and dropped the CIL (also leaking it); the
+dead-code warning returned when Task 12 restored lscript_tree.cpp.  They now
+fail only on ERROR lines.  Added CompileWithWarnings().  Added cmd/lslcomp,
+a drop-in for the original Linden command (`lslcomp BASE` reads BASE.lsl,
+writes BASE.cil, prints "(line, col) : ERROR : message", exits 1 on errors)
+for eLSL's type-matrix/slcheck harness.  Verified by eLSL's type-matrix.sh
+(5894 probes).
+
+## Task 17 - Restore the .lsl.pp and .out outputs
+DONE - The original binary, built with EMERGENCY_DEBUG_PRINTOUTS, also
+wrote BASE.lsl.pp (LSCP_PRETTY_PRINT) and BASE.out (RESOURCE debug lines and
+LSCP_EMIT_ASSEMBLY listing).  lscript_compile_cil() takes optional pp_out
+and listing_out buffers and runs those passes in the original order; added
+CompileAll() and Output; cmd/lslcomp writes both files.  lscript_compile_cil()
+existed only in the generated indra.l.cpp; it is now also in indra.l.in, so
+regenerating the lexer keeps it.  Checked against the original binary on
+9386 scripts (eLSL's probes and .lsl files, and tests/): .cil, .lsl.pp,
+.out and diagnostics are byte-identical; only the exit status differs.

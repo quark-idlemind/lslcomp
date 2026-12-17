@@ -12301,22 +12301,49 @@ const char* lscript_compile(const char* src_string)
 
 #include "lscript_resource.h"
 
+// Open a memory stream for one optional output, or /dev/null when the caller
+// does not want it.  Returns NULL if neither can be opened.
+static FILE* open_output(char** buf, size_t* size)
+{
+	if (buf)
+		return open_memstream(buf, size);
+	return fopen("/dev/null", "w");
+}
+
 // lscript_compile_cil -- compile src_string to CIL (Mono/CLR) assembly text.
 //
-// On success: *cil_out is set to a malloc'd, NUL-terminated string containing
-//   the full CIL assembly text.  The caller must free(*cil_out).
-//   Returns NULL.
+// Runs the same passes, in the same order, as the original Linden lslcomp
+// built with EMERGENCY_DEBUG_PRINTOUTS.
 //
-// On error: *cil_out is set to NULL.
-//   Returns a malloc'd diagnostic string (caller must free).
+// cil_out: if there are no errors, set to a malloc'd, NUL-terminated string
+//   holding the full CIL assembly text; otherwise left NULL.
+//
+// pp_out (may be NULL to skip): if the script parses, set to a malloc'd
+//   pretty-printed copy of the source (the original tool's FILE.lsl.pp);
+//   otherwise left NULL.
+//
+// listing_out (may be NULL to skip): if there are no errors, set to a
+//   malloc'd string holding the resource pass's "Function Args:" and
+//   "Local List:" lines followed by the LSO assembly listing (the original
+//   tool's FILE.out); otherwise left NULL.
+//
+// Returns NULL if there were no diagnostics at all, else a malloc'd string of
+// every error and warning, one per line.  Warnings alone still produce
+// output, so the return value and *cil_out may both be non-NULL.
+//
+// The caller must free() the return value and every non-NULL output.
 //
 // class_name is used for the .assembly and .class names in the CIL output.
 // If NULL or empty the name "script" is used, producing class "LSL_script".
 const char* lscript_compile_cil(const char*  src_string,
                                 const char*  class_name,
-                                char**       cil_out)
+                                char**       cil_out,
+                                char**       pp_out,
+                                char**       listing_out)
 {
 	*cil_out = NULL;
+	if (pp_out)      *pp_out = NULL;
+	if (listing_out) *listing_out = NULL;
 
 	BOOL        b_parse_ok    = FALSE;
 	BOOL        b_dummy       = FALSE;
@@ -12342,6 +12369,19 @@ const char* lscript_compile_cil(const char*  src_string,
 	if (b_parse_ok)
 	{
 		gScopeStringTable = new LLStringTable(16384);
+
+		if (pp_out)
+		{
+			// Pretty-print the parse tree before PRUNE, as the original did.
+			size_t ppsz = 0;
+			FILE*  ppfp = open_memstream(pp_out, &ppsz);
+			if (ppfp)
+			{
+				gScriptp->recurse(ppfp, 0, 4, LSCP_PRETTY_PRINT, LSPRUNE_INVALID, b_dummy, NULL, type, type, b_dummy_count, NULL, NULL, 0, NULL, 0, NULL);
+				fclose(ppfp);
+			}
+		}
+
 		gScriptp->recurse(stderr, 0, 0, LSCP_PRUNE,       LSPRUNE_INVALID, b_dummy, NULL, type, type, b_dummy_count, NULL, NULL, 0, NULL, 0, NULL);
 		gScriptp->recurse(stderr, 0, 0, LSCP_SCOPE_PASS1, LSPRUNE_INVALID, b_dummy, NULL, type, type, b_dummy_count, NULL, NULL, 0, NULL, 0, NULL);
 		gScriptp->recurse(stderr, 0, 0, LSCP_SCOPE_PASS2, LSPRUNE_INVALID, b_dummy, NULL, type, type, b_dummy_count, NULL, NULL, 0, NULL, 0, NULL);
@@ -12350,12 +12390,15 @@ const char* lscript_compile_cil(const char*  src_string,
 		if (!gErrorToText.getErrors())
 		{
 			// RESOURCE populates mScopeEntry->mSize for user-defined functions,
-			// which the CIL pass uses as the stacksize parameter.
-			// It also emits "Function Args:" / "Local List:" debug lines to fp;
-			// redirect those to /dev/null so they don't pollute stderr.
-			FILE* devnull = fopen("/dev/null", "w");
-			gScriptp->recurse(devnull ? devnull : stderr, 0, 0, LSCP_RESOURCE, LSPRUNE_INVALID, b_dummy, NULL, type, type, b_dummy_count, NULL, NULL, 0, NULL, 0, NULL);
-			if (devnull) fclose(devnull);
+			// which the CIL pass uses as the stacksize parameter.  It also
+			// prints "Function Args:" / "Local List:" lines, which open the
+			// listing; they go to /dev/null when no listing is wanted.
+			size_t lsz = 0;
+			FILE*  lfp = open_output(listing_out, &lsz);
+			gScriptp->recurse(lfp ? lfp : stderr, 0, 0, LSCP_RESOURCE, LSPRUNE_INVALID, b_dummy, NULL, type, type, b_dummy_count, NULL, NULL, 0, NULL, 0, NULL);
+			if (listing_out && lfp)
+				gScriptp->recurse(lfp, 0, 0, LSCP_EMIT_ASSEMBLY, LSPRUNE_INVALID, b_dummy, NULL, type, type, b_dummy_count, NULL, NULL, 0, NULL, 0, NULL);
+			if (lfp) fclose(lfp);
 
 			// Set the class name used in .assembly and .class directives.
 			const char* cname = (class_name && class_name[0]) ? class_name : "script";

@@ -21,7 +21,9 @@ extern "C" const char* lsl_parse(const char* src)
 
 extern "C" const char* lsl_compile(const char* src,
                                    const char* class_name,
-                                   char**      cil_out)
+                                   char**      cil_out,
+                                   char**      pp_out,
+                                   char**      listing_out)
 {
-    return lscript_compile_cil(src, class_name, cil_out);
+    return lscript_compile_cil(src, class_name, cil_out, pp_out, listing_out);
 }

@@ -3,12 +3,12 @@
 Go package wrapping the Linden Lab / Sei Lisa LSL compiler.  Fork of
 [github.com/Sei-Lisa/LSL-compiler](https://github.com/Sei-Lisa/LSL-compiler.git).
 
-The package exposes two functions:
+The package exposes these functions:
 
 ```go
-// Parse syntax-checks an LSL script.  Returns nil if the script is clean,
-// or an error containing all diagnostic lines
-// ("(line, col) : ERROR : message").
+// Parse syntax-checks an LSL script.  Returns nil if the script has no
+// errors (warnings alone are fine), or an error containing all diagnostic
+// lines ("(line, col) : ERROR : message").
 func Parse(input string) error
 
 // Compile compiles an LSL script to CIL (Mono/CLR) assembly text.
@@ -16,7 +16,36 @@ func Parse(input string) error
 // "script" is used (producing class name "LSL_script").
 // Returns (cil, nil) on success or ("", err) on compile error.
 func Compile(input, className string) (string, error)
+
+// CompileWithWarnings is Compile that also returns the warning lines.
+func CompileWithWarnings(input, className string) (cil string, warnings []string, err error)
+
+// CompileAll also returns the pretty-printed source and the LSO assembly
+// listing that the original Linden tool wrote to FILE.lsl.pp and FILE.out.
+func CompileAll(input, className string) (Output, error)
+
+// CILSizes reports per-method byte counts for CIL returned by Compile.
+func CILSizes(cil string) ([]CILMethodSize, error)
 ```
+
+## Command-line tools
+
+`cmd/lslcomp` is a drop-in for the original Linden `lslcomp` command:
+
+```sh
+go build -o ~/bin/lslcomp ./cmd/lslcomp
+lslcomp BASE        # reads BASE.lsl
+```
+
+It writes `BASE.lsl.pp` (pretty-printed source, whenever the script
+parses), `BASE.out` (the LSO assembly listing; empty on errors) and, only if
+there are no errors, `BASE.cil`, written last.  Errors are printed as
+`(line, col) : ERROR : message`.  Unlike the original, it exits 1 when there
+are errors (0 on success, 2 on bad usage), and it removes output files left
+by an earlier run that this run does not produce.
+
+`cmd/lslsize` prints per-method CIL sizes and estimated memory cost, for
+comparing the size of equivalent ways to write something.
 
 ## Regenerating the committed C++ sources
 

@@ -4,4 +4,5 @@
 *.a
 indra.l
 test_leak
-lslcomp
+/lslcomp
+/lslsize

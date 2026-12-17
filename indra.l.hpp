@@ -9,15 +9,14 @@
 // Caller must free the returned value.
 const char* lscript_compile(const char* src_string);
 
-// lscript_compile_cil -- compile src_string to CIL assembly.
-// On success: sets *cil_out to a malloc'd NUL-terminated CIL string and
-//   returns NULL.  Caller must free(*cil_out).
-// On error: sets *cil_out to NULL and returns a malloc'd diagnostic string.
-//   Caller must free the return value.
-// class_name is used in .assembly and .class directives; if NULL or empty,
-// "script" is used.
+// lscript_compile_cil -- compile src_string to CIL assembly, optionally
+// also producing the original tool's pretty-printed source (FILE.lsl.pp) and
+// resource/LSO assembly listing (FILE.out).  pp_out and listing_out may be
+// NULL to skip them.  See the definition in indra.l.in for details.
 const char* lscript_compile_cil(const char* src_string,
                                 const char* class_name,
-                                char**      cil_out);
+                                char**      cil_out,
+                                char**      pp_out,
+                                char**      listing_out);
 
 #endif
